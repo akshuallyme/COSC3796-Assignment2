@@ -1,0 +1,26 @@
+
+# Python environments
+venv/
+.venv/
+**/venv/
+**/.venv/
+
+# Python temporary files
+__pycache__/
+*.pyc
+
+# PyInstaller build files
+**/build/
+**/dist/
+*.spec
+
+# Private information
+.env
+
+# Temporary screenshots
+Server/uploads/*
+!Server/uploads/.gitkeep
+
+# Editor settings
+.vscode/
+.idea/

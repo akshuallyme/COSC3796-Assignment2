@@ -1,0 +1,155 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>COSC 3796 - Screenshot Demo</title>
+
+    <style>
+        body {
+            background: #101827;
+            color: white;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 30px 15px;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: auto;
+            background: #1e293b;
+            padding: 25px;
+            border-radius: 14px;
+        }
+
+        input, button {
+            padding: 12px;
+            margin: 8px;
+            border-radius: 6px;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        img {
+            max-width: 100%;
+            margin-top: 20px;
+            border-radius: 10px;
+        }
+
+        #status {
+            color: #93c5fd;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>COSC 3796 Screenshot Dashboard</h1>
+
+        <p>
+            Authorized screenshot demonstration.
+            Images are submitted manually by the user.
+        </p>
+
+        <h3>Submit a demonstration screenshot</h3>
+
+        <input type="password" id="token"
+               placeholder="Upload authorization token">
+
+        <br>
+
+        <input type="file" id="screenshot" accept="image/png,image/jpeg">
+
+        <br>
+
+        <button onclick="uploadScreenshot()">
+            Upload Screenshot
+        </button>
+
+        <p id="status">Waiting for an image...</p>
+
+        <hr>
+
+        <h3>Latest received screenshot</h3>
+
+        <p id="updated">No screenshot received yet.</p>
+
+        <img id="latest" alt="Latest demonstration screenshot"
+             style="display:none;">
+
+    </div>
+
+    <script>
+        async function refreshScreenshot() {
+            const image = document.getElementById("latest");
+            const updated = document.getElementById("updated");
+
+            try {
+                const response = await fetch("/api/latest");
+
+                if (!response.ok) {
+                    updated.textContent = "Waiting for the first upload...";
+                    return;
+                }
+
+                image.src = "/api/latest?t=" + Date.now();
+                image.style.display = "block";
+
+                updated.textContent =
+                    "Last refreshed: " + new Date().toLocaleString();
+
+            } catch (error) {
+                updated.textContent = "Unable to contact server.";
+            }
+        }
+
+        async function uploadScreenshot() {
+            const file = document.getElementById("screenshot").files[0];
+            const token = document.getElementById("token").value;
+            const status = document.getElementById("status");
+
+            if (!file || !token) {
+                status.textContent = "Select an image and enter your token.";
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("screenshot", file);
+
+            status.textContent = "Uploading...";
+
+            try {
+                const response = await fetch("/api/upload", {
+                    method: "POST",
+                    headers: {
+                        "X-Demo-Token": token
+                    },
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.error || "Upload failed");
+                }
+
+                status.textContent = result.message;
+                await refreshScreenshot();
+
+            } catch (error) {
+                status.textContent = error.message;
+            }
+        }
+
+        refreshScreenshot();
+        setInterval(refreshScreenshot, 30000);
+    </script>
+</body>
+</html>
