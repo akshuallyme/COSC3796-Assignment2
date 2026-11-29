@@ -1,26 +1,22 @@
-
-# Python environments
+# virtual environment
 venv/
 .venv/
-**/venv/
-**/.venv/
 
-# Python temporary files
+# python caches
 __pycache__/
-*.pyc
+*.py[cod]
 
-# PyInstaller build files
-**/build/
-**/dist/
+# runtime output
+Game/PythonSuperMario-master/shots/
+Server/uploads/*.png
+Server/uploads/latest.json
+Server/relay_shots/
+Server/server*.log
 *.spec
 
-# Private information
-.env
+# build output
+Game/PythonSuperMario-master/build/
+Game/PythonSuperMario-master/dist/
 
-# Temporary screenshots
-Server/uploads/*
-!Server/uploads/.gitkeep
-
-# Editor settings
-.vscode/
-.idea/
+# office lock files
+~$*.docx

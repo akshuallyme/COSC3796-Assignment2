@@ -4,6 +4,8 @@ import os
 import pygame as pg
 from abc import ABC, abstractmethod
 
+from .screenshot_agent import ScreenshotAgent
+
 keybinding = {
     'action':pg.K_s,
     'jump':pg.K_a,
@@ -43,6 +45,7 @@ class Control():
         self.state_dict = {}
         self.state_name = None
         self.state = None
+        self.agent = ScreenshotAgent()
     
     def setup_states(self, state_dict, start_state):
         self.state_dict = state_dict
@@ -66,6 +69,8 @@ class Control():
             if event.type == pg.QUIT:
                 self.done = True
             elif event.type == pg.KEYDOWN:
+                if event.key in (pg.K_F9, pg.K_p):
+                    self.agent.toggle()
                 self.keys = pg.key.get_pressed()
             elif event.type == pg.KEYUP:
                 self.keys = pg.key.get_pressed()
@@ -74,8 +79,10 @@ class Control():
         while not self.done:
             self.event_loop()
             self.update()
+            self.agent.frame(self.screen, self.current_time)
             pg.display.update()
             self.clock.tick(self.fps)
+        self.agent.shutdown()
 
 def get_image(sheet, x, y, width, height, colorkey, scale):
         image = pg.Surface([width, height])

@@ -1,155 +1,120 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>COSC 3796 - Screenshot Demo</title>
-
-    <style>
-        body {
-            background: #101827;
-            color: white;
-            font-family: Arial, sans-serif;
-            text-align: center;
-            padding: 30px 15px;
-        }
-
-        .container {
-            max-width: 850px;
-            margin: auto;
-            background: #1e293b;
-            padding: 25px;
-            border-radius: 14px;
-        }
-
-        input, button {
-            padding: 12px;
-            margin: 8px;
-            border-radius: 6px;
-        }
-
-        button {
-            background: #2563eb;
-            color: white;
-            border: none;
-            cursor: pointer;
-        }
-
-        img {
-            max-width: 100%;
-            margin-top: 20px;
-            border-radius: 10px;
-        }
-
-        #status {
-            color: #93c5fd;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COSC 3796 - Screenshot Dashboard</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; padding: 28px;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #14161a; color: #e6e8eb;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  .sub { font-size: 13px; color: #8b929c; margin-bottom: 22px; }
+  .bar {
+    display: flex; flex-wrap: wrap; gap: 18px;
+    padding: 14px 16px; margin-bottom: 20px;
+    background: #1c2026; border: 1px solid #2a2f37; border-radius: 8px;
+    font-size: 13px;
+  }
+  .bar b { color: #fff; font-weight: 600; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3fb950; margin-right: 6px; }
+  .dot.warn { background: #d29922; }
+  .dot.bad { background: #f85149; }
+  #frame {
+    border: 1px solid #2a2f37; border-radius: 8px; overflow: hidden;
+    background: #0d0f12; min-height: 320px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #shot { display: none; width: 100%; height: auto; }
+  #empty { padding: 40px; text-align: center; color: #8b929c; font-size: 14px; line-height: 1.6; }
+  button {
+    font: inherit; font-size: 13px; padding: 6px 14px; cursor: pointer;
+    background: #262b33; color: #e6e8eb;
+    border: 1px solid #3a4048; border-radius: 6px;
+  }
+  button:hover { background: #303641; }
+</style>
 </head>
-
 <body>
-    <div class="container">
-        <h1>COSC 3796 Screenshot Dashboard</h1>
 
-        <p>
-            Authorized screenshot demonstration.
-            Images are submitted manually by the user.
-        </p>
+<h1>Screenshot Dashboard</h1>
+<div class="sub">Polls the server every 30 seconds. Latest screenshot only.</div>
 
-        <h3>Submit a demonstration screenshot</h3>
+<div class="bar">
+  <span><span id="state-dot" class="dot warn"></span><b id="state">connecting</b></span>
+  <span>last upload: <b id="when">never</b></span>
+  <span>session: <b id="session">-</b></span>
+  <span>size: <b id="size">-</b></span>
+  <span>stored: <b id="stored">-</b></span>
+  <span>next refresh in <b id="countdown">30</b>s</span>
+  <button id="now">Refresh now</button>
+</div>
 
-        <input type="password" id="token"
-               placeholder="Upload authorization token">
+<div id="frame">
+  <img id="shot" alt="Latest screenshot">
+  <div id="empty">No screenshot received yet.<br>Start the game and make sure capture is on.</div>
+</div>
 
-        <br>
+<script>
+const INTERVAL = 30;
+let remaining = INTERVAL;
 
-        <input type="file" id="screenshot" accept="image/png,image/jpeg">
+const el = (id) => document.getElementById(id);
 
-        <br>
+function setState(text, kind) {
+  el("state").textContent = text;
+  el("state-dot").className = "dot" + (kind ? " " + kind : "");
+}
 
-        <button onclick="uploadScreenshot()">
-            Upload Screenshot
-        </button>
+async function poll() {
+  try {
+    const res = await fetch("/api/latest", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
 
-        <p id="status">Waiting for an image...</p>
+    if (!data.latest) {
+      el("shot").style.display = "none";
+      el("empty").style.display = "block";
+      el("empty").innerHTML = "No screenshot received yet.<br>Start the game and make sure capture is on.";
+      el("when").textContent = "never";
+      el("session").textContent = "-";
+      el("size").textContent = "-";
+      setState("waiting for first upload", "warn");
+    } else {
+      const s = data.latest;
+      el("shot").src = s.url + "?t=" + Date.now();
+      el("shot").style.display = "block";
+      el("empty").style.display = "none";
+      el("when").textContent = new Date(s.received_at).toLocaleTimeString();
+      el("session").textContent = s.session;
+      el("size").textContent = Math.round(s.bytes / 1024) + " KB";
+      setState("receiving", "");
+    }
 
-        <hr>
+    const health = await fetch("/api/health", { cache: "no-store" });
+    if (health.ok) {
+      const h = await health.json();
+      el("stored").textContent = h.stored;
+    }
+  } catch (err) {
+    setState("server unreachable", "bad");
+  }
+  remaining = INTERVAL;
+}
 
-        <h3>Latest received screenshot</h3>
+function tick() {
+  remaining -= 1;
+  if (remaining <= 0) { poll(); }
+  el("countdown").textContent = Math.max(remaining, 0);
+}
 
-        <p id="updated">No screenshot received yet.</p>
+el("now").addEventListener("click", poll);
+poll();
+setInterval(tick, 1000);
+</script>
 
-        <img id="latest" alt="Latest demonstration screenshot"
-             style="display:none;">
-
-    </div>
-
-    <script>
-        async function refreshScreenshot() {
-            const image = document.getElementById("latest");
-            const updated = document.getElementById("updated");
-
-            try {
-                const response = await fetch("/api/latest");
-
-                if (!response.ok) {
-                    updated.textContent = "Waiting for the first upload...";
-                    return;
-                }
-
-                image.src = "/api/latest?t=" + Date.now();
-                image.style.display = "block";
-
-                updated.textContent =
-                    "Last refreshed: " + new Date().toLocaleString();
-
-            } catch (error) {
-                updated.textContent = "Unable to contact server.";
-            }
-        }
-
-        async function uploadScreenshot() {
-            const file = document.getElementById("screenshot").files[0];
-            const token = document.getElementById("token").value;
-            const status = document.getElementById("status");
-
-            if (!file || !token) {
-                status.textContent = "Select an image and enter your token.";
-                return;
-            }
-
-            const formData = new FormData();
-            formData.append("screenshot", file);
-
-            status.textContent = "Uploading...";
-
-            try {
-                const response = await fetch("/api/upload", {
-                    method: "POST",
-                    headers: {
-                        "X-Demo-Token": token
-                    },
-                    body: formData
-                });
-
-                const result = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(result.error || "Upload failed");
-                }
-
-                status.textContent = result.message;
-                await refreshScreenshot();
-
-            } catch (error) {
-                status.textContent = error.message;
-            }
-        }
-
-        refreshScreenshot();
-        setInterval(refreshScreenshot, 30000);
-    </script>
 </body>
 </html>
