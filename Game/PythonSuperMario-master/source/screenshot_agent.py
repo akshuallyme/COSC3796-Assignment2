@@ -10,6 +10,7 @@ P toggles capture. Closing the window flushes the queue and stops the thread.
 import os
 import queue
 import secrets
+import sys
 import time
 from pathlib import Path
 
@@ -17,7 +18,13 @@ import pygame as pg
 import requests
 
 INTERVAL_MS = 10000
-SHOT_DIR = Path(__file__).resolve().parent.parent / "shots"
+
+if getattr(sys, "frozen", False):
+    APP_DIR = Path(sys.executable).resolve().parent
+else:
+    APP_DIR = Path(__file__).resolve().parent.parent
+SHOT_DIR = APP_DIR / "shots"
+
 SERVER_URL = os.environ.get("MARIO_SHOT_SERVER", "http://127.0.0.1:5000").rstrip("/")
 API_KEY = os.environ.get("MARIO_SHOT_KEY", "").strip()
 
@@ -38,6 +45,7 @@ class ScreenshotAgent:
         if not API_KEY:
             print("[shot] WARNING: MARIO_SHOT_KEY not set, uploads will fail", flush=True)
         print("[shot] session {} -> {}".format(self.session, SERVER_URL), flush=True)
+        print("[shot] shots dir {}".format(SHOT_DIR), flush=True)
 
         self.worker = None
         if API_KEY:
@@ -109,32 +117,4 @@ class ScreenshotAgent:
                 )
                 if response.status_code == 201:
                     self.sent += 1
-                    self.last = "ok {}".format(response.status_code)
-                else:
-                    self.last = "rejected {}".format(response.status_code)
-                print("[shot] upload {}".format(self.last), flush=True)
-            except requests.RequestException as exc:
-                self.last = "server down"
-                print("[shot] upload failed: {}".format(exc.__class__.__name__), flush=True)
-            finally:
-                self.queue.task_done()
-
-    def _font(self):
-        if self._font_cache is None:
-            self._font_cache = pg.font.SysFont("consolas", 15, bold=True)
-        return self._font_cache
-
-    def _draw_hud(self, screen, now_ms):
-        if self.enabled:
-            lit = (now_ms // 500) % 2 == 0
-            pg.draw.circle(screen, (230, 45, 45) if lit else (95, 25, 25), (20, 20), 6)
-            label = "REC  sent {}  {}".format(self.sent, self.last)
-        else:
-            pg.draw.circle(screen, (125, 125, 125), (20, 20), 6)
-            label = "PAUSED  sent {}  press P".format(self.sent)
-
-        text = self._font().render(label, True, (255, 255, 255))
-        plate = pg.Surface((text.get_width() + 10, text.get_height() + 6), pg.SRCALPHA)
-        plate.fill((0, 0, 0, 145))
-        screen.blit(plate, (32, 9))
-        screen.blit(text, (37, 12))
+                    self.last = "ok {}".
