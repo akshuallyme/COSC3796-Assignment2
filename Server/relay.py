@@ -1,4 +1,4 @@
-"""Continues sending screenshots after the game has closed.
+﻿"""Continues sending screenshots after the game has closed.
 
 Run it in its own visible console:   python relay.py
 Every 10 seconds it grabs the desktop and POSTs it to the server with a
@@ -82,6 +82,7 @@ def main():
                             "X-API-Key": API_KEY,
                             "X-Session-Id": session,
                             "Content-Type": "image/png",
+                            "ngrok-skip-browser-warning": "true",
                         },
                         timeout=8,
                     )

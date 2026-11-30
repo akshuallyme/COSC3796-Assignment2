@@ -1,4 +1,4 @@
-"""
+﻿"""
 COSC 3796 Assignment 2 - screenshot receiver.
 
 Disclosed demo design: the server never scans for clients, never starts them,
@@ -14,6 +14,7 @@ import json
 import os
 import re
 import secrets
+import time
 from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
@@ -47,26 +48,38 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _read_latest() -> dict | None:
-    try:
-        return json.loads(LATEST_FILE.read_text("utf-8"))
-    except (OSError, ValueError):
-        return None
+def _read_latest():
+    for _ in range(5):
+        try:
+            return json.loads(LATEST_FILE.read_text("utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            time.sleep(0.05)
+    return None
 
 
 def _write_latest(meta: dict) -> None:
-    tmp = LATEST_FILE.with_suffix(".tmp")
+    tmp = LATEST_FILE.with_name("latest-{}.tmp".format(secrets.token_hex(4)))
     tmp.write_text(json.dumps(meta), "utf-8")
-    tmp.replace(LATEST_FILE)
+    for _ in range(8):
+        try:
+            tmp.replace(LATEST_FILE)
+            return
+        except OSError:
+            time.sleep(0.05)
+    tmp.unlink(missing_ok=True)
 
 
 def _prune() -> None:
-    for old in sorted(UPLOAD_DIR.glob("*.png"))[:-RETENTION]:
-        old.unlink(missing_ok=True)
+    try:
+        for old in sorted(UPLOAD_DIR.glob("*.png"))[:-RETENTION]:
+            old.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
-def _newest() -> Path | None:
-    """Newest stored PNG by modification time, or None."""
+def _newest():
     files = sorted(UPLOAD_DIR.glob("*.png"), key=lambda p: p.stat().st_mtime)
     return files[-1] if files else None
 
@@ -97,8 +110,8 @@ def upload():
     if not blob.startswith(PNG_MAGIC):
         return jsonify(ok=False, error="body must be raw PNG bytes"), 415
 
-    shot_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{secrets.token_hex(4)}"
-    filename = f"{session}_{shot_id}.png"
+    shot_id = "{}-{}".format(datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), secrets.token_hex(4))
+    filename = "{}_{}.png".format(session, shot_id)
     (UPLOAD_DIR / filename).write_bytes(blob)
 
     meta = {
@@ -109,10 +122,13 @@ def upload():
         "received_at": _now(),
         "remote": request.remote_addr,
     }
-    _write_latest(meta)
+    try:
+        _write_latest(meta)
+    except OSError as exc:
+        print("[warn] latest.json: {}".format(exc), flush=True)
     _prune()
 
-    print(f"[recv] {filename}  {len(blob)} bytes  from {request.remote_addr}", flush=True)
+    print("[recv] {}  {} bytes  from {}".format(filename, len(blob), request.remote_addr), flush=True)
     return jsonify(ok=True, id=shot_id, received_at=meta["received_at"], bytes=len(blob)), 201
 
 
@@ -122,18 +138,17 @@ def latest():
     if not meta:
         return jsonify(ok=True, latest=None)
     payload = dict(meta)
-    payload["url"] = f"/api/image/{meta['id']}"
+    payload["url"] = "/api/image/{}".format(meta["id"])
     payload["latest_png"] = "/latest.png"
     return jsonify(ok=True, latest=payload)
 
 
 @app.get("/api/image/<shot_id>")
 def image(shot_id: str):
-    # tolerate a trailing .png so pasted URLs still work
     shot_id = shot_id.removesuffix(".png")
     if not ID_RE.fullmatch(shot_id):
         abort(404)
-    matches = list(UPLOAD_DIR.glob(f"*_{shot_id}.png"))
+    matches = list(UPLOAD_DIR.glob("*_{}.png".format(shot_id)))
     if not matches:
         abort(404)
     return send_file(matches[0], mimetype="image/png", max_age=0)
@@ -141,14 +156,9 @@ def image(shot_id: str):
 
 @app.get("/latest.png")
 def latest_png():
-    """Always serves the most recent screenshot. Handy for the dashboard and demos."""
     newest = _newest()
     if newest is None:
-        return (
-            "No screenshot received yet.",
-            404,
-            {"Content-Type": "text/plain; charset=utf-8"},
-        )
+        return ("No screenshot received yet.", 404, {"Content-Type": "text/plain; charset=utf-8"})
     return send_file(newest, mimetype="image/png", max_age=0)
 
 
@@ -160,11 +170,7 @@ def health():
 @app.get("/api/debug")
 def debug():
     files = sorted(UPLOAD_DIR.glob("*.png"), key=lambda p: p.stat().st_mtime)[-20:]
-    return jsonify(
-        ok=True,
-        stored=len(list(UPLOAD_DIR.glob("*.png"))),
-        newest_20=[p.name for p in files],
-    )
+    return jsonify(ok=True, stored=len(list(UPLOAD_DIR.glob("*.png"))), newest_20=[p.name for p in files])
 
 
 @app.get("/")
@@ -174,7 +180,7 @@ def index():
 
 @app.errorhandler(413)
 def too_large(_e):
-    return jsonify(ok=False, error=f"payload over {MAX_BYTES} bytes"), 413
+    return jsonify(ok=False, error="payload over {} bytes".format(MAX_BYTES)), 413
 
 
 @app.errorhandler(404)
@@ -185,8 +191,8 @@ def not_found(_e):
 
 
 if __name__ == "__main__":
-    print(f"key loaded ({len(API_KEY)} chars)")
-    print(f"uploads -> {UPLOAD_DIR}")
-    print(f"retention {RETENTION} files")
+    print("key loaded ({} chars)".format(len(API_KEY)))
+    print("uploads -> {}".format(UPLOAD_DIR))
+    print("retention {} files".format(RETENTION))
     print("latest image: http://127.0.0.1:5000/latest.png")
     app.run(host="127.0.0.1", port=5000, debug=False)

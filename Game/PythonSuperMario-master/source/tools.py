@@ -4,7 +4,7 @@ import os
 import pygame as pg
 from abc import ABC, abstractmethod
 
-from .screenshot_agent import ScreenshotAgent
+from screenshot_agent import ScreenshotAgent
 
 keybinding = {
     'action':pg.K_s,

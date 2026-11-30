@@ -1,11 +1,4 @@
-"""Disclosed screenshot capture + upload for the COSC 3796 demonstration.
-
-The frame loop calls frame() once per tick. That draws the on-screen REC
-indicator, and every INTERVAL_MS it also writes a local PNG and hands the
-bytes to a worker thread which POSTs them to the server.
-
-P toggles capture. Closing the window flushes the queue and stops the thread.
-"""
+"""Disclosed screenshot capture + upload for the COSC 3796 demonstration."""
 
 import os
 import queue
@@ -22,7 +15,7 @@ INTERVAL_MS = 10000
 if getattr(sys, "frozen", False):
     APP_DIR = Path(sys.executable).resolve().parent
 else:
-    APP_DIR = Path(__file__).resolve().parent.parent
+    APP_DIR = Path(__file__).resolve().parent
 SHOT_DIR = APP_DIR / "shots"
 
 SERVER_URL = os.environ.get("MARIO_SHOT_SERVER", "http://127.0.0.1:5000").rstrip("/")
@@ -53,8 +46,6 @@ class ScreenshotAgent:
             self.worker = threading.Thread(target=self._upload_loop, daemon=True)
             self.worker.start()
 
-    # ---------- public ----------
-
     def toggle(self):
         self.enabled = not self.enabled
         print("[shot] capture " + ("ON" if self.enabled else "OFF"), flush=True)
@@ -76,8 +67,6 @@ class ScreenshotAgent:
             "[shot] stopped: {} captured, {} uploaded".format(self.count, self.sent),
             flush=True,
         )
-
-    # ---------- internals ----------
 
     def _capture(self, screen):
         self.count += 1
@@ -117,4 +106,32 @@ class ScreenshotAgent:
                 )
                 if response.status_code == 201:
                     self.sent += 1
-                    self.last = "ok {}".
+                    self.last = "ok {}".format(response.status_code)
+                else:
+                    self.last = "rejected {}".format(response.status_code)
+                print("[shot] upload {}".format(self.last), flush=True)
+            except requests.RequestException as exc:
+                self.last = "server down"
+                print("[shot] upload failed: {}".format(exc.__class__.__name__), flush=True)
+            finally:
+                self.queue.task_done()
+
+    def _font(self):
+        if self._font_cache is None:
+            self._font_cache = pg.font.SysFont("consolas", 15, bold=True)
+        return self._font_cache
+
+    def _draw_hud(self, screen, now_ms):
+        if self.enabled:
+            lit = (now_ms // 500) % 2 == 0
+            pg.draw.circle(screen, (230, 45, 45) if lit else (95, 25, 25), (20, 20), 6)
+            label = "REC  sent {}  {}".format(self.sent, self.last)
+        else:
+            pg.draw.circle(screen, (125, 125, 125), (20, 20), 6)
+            label = "PAUSED  sent {}  press P".format(self.sent)
+
+        text = self._font().render(label, True, (255, 255, 255))
+        plate = pg.Surface((text.get_width() + 10, text.get_height() + 6), pg.SRCALPHA)
+        plate.fill((0, 0, 0, 145))
+        screen.blit(plate, (32, 9))
+        screen.blit(text, (37, 12))
